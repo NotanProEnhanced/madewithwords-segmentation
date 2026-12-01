@@ -299,6 +299,13 @@ _k("TYPO_POLARITY_INK_FLOOR", "float", "40",
    "Shadow model: the letters' own black point, so eyes in shadow do not render as holes.")
 _k("TYPO_POLARITY_PEDESTAL", "float", "8",
    "Shadow model: pedestal on the hue division so a pixel with no light comes out neutral, not blue. 0 = old math.")
+_k("TYPO_POLARITY_HILITE", "float", "0",
+   "Shadow model's missing other half: the gap colour between glyphs (TYPO_POLARITY_FLOOR/bg_local) never "
+   "lightens past the ground's own dark base, however bright the photo is there -- on a flat, evenly-lit "
+   "subject with no deep shadow to lean on, that caps the whole render dark (measured on a fair, evenly-lit "
+   "portrait: bg_local stayed ~19/255 even in full highlight). This lifts bg_local toward near-white in the "
+   "photo's own bright half (tone > 0.5), ramped by tone so true midtones are untouched -- symmetric to how "
+   "POLARITY_FLOOR darkens the dark half. 0 = off, today's output; 1 = full lift to near-white at tone=1.")
 _k("TYPO_EYE_PLAIN", "on = 1/true/on/yes", "",
    "Skip the whole eye synthesis (ring, sclera, photo paste); the eyes are words like the rest.")
 _k("TYPO_IRIS_ALPHA", "float", "0",
