@@ -2506,14 +2506,35 @@ def render_displacement_portrait(
         _fsz = _flow.size_field(df, s, _ssn, float(np.clip(
             float(word_scale or 1.0) * float(_settings.raw("TYPO_WORD_SCALE_BASE") or 1.0), 0.2, 3.0)))
         _chin = max(float(_p[:, 1].max()) for _p in all_pts)
-        if (_settings.raw("TYPO_FLOW_ZONE") or "hair").strip().lower() != "all":
-            _flow_w = _flow.hair_zone(mask01, fmh, _chin, fw, W, H, gray,
-                                      cv2.resize(an.img.bgr, (W, H), interpolation=cv2.INTER_AREA))
-        _amp = (float(_settings.raw("TYPO_DRAPE") or 64.0) * s * _ssn * (1.0 - 0.85 * feat_damp)).astype(np.float32)
-        _th, _co = _flow.flow_field(gray, mask01, face_norm, _chin, irises, fw, W, H, _amp,
-                                    float(_fsz[mask01 > 0.5].mean()) if (mask01 > 0.5).any() else float(_fsz.mean()),
-                                    hair=_flow_w)
-        del _amp
+        # PROTOTYPE (2026-12-04, not yet measured in production): hair_zone + flow_field
+        # depend only on the photo's geometry and output resolution -- never on the word
+        # list -- so re-rendering the SAME analyzed photo (preview iterations, print-size
+        # variants, the paid download after the preview) recomputes an identical orientation
+        # field for nothing. Profiled cost: ~16s of GaussianBlur alone in a 26s flow render.
+        # Cache on the Analysis object itself so it lives exactly as long as that photo's
+        # analysis does and needs no separate invalidation.
+        _mfsz = float(_fsz[mask01 > 0.5].mean()) if (mask01 > 0.5).any() else float(_fsz.mean())
+        _flow_key = (W, H, round(_mfsz, 3))
+        _flow_cache = getattr(an, "_flow_orient_cache", None)
+        if _flow_cache is None:
+            _flow_cache = {}
+            try:
+                an._flow_orient_cache = _flow_cache
+            except Exception:  # noqa: BLE001 -- Analysis may not allow new attrs; cache is an optimization, not a requirement
+                _flow_cache = None
+        _cached = _flow_cache.get(_flow_key) if _flow_cache is not None else None
+        if _cached is not None:
+            _flow_w, _th, _co = _cached
+        else:
+            if (_settings.raw("TYPO_FLOW_ZONE") or "hair").strip().lower() != "all":
+                _flow_w = _flow.hair_zone(mask01, fmh, _chin, fw, W, H, gray,
+                                          cv2.resize(an.img.bgr, (W, H), interpolation=cv2.INTER_AREA))
+            _amp = (float(_settings.raw("TYPO_DRAPE") or 64.0) * s * _ssn * (1.0 - 0.85 * feat_damp)).astype(np.float32)
+            _th, _co = _flow.flow_field(gray, mask01, face_norm, _chin, irises, fw, W, H, _amp,
+                                        _mfsz, hair=_flow_w)
+            del _amp
+            if _flow_cache is not None:
+                _flow_cache[_flow_key] = (_flow_w, _th, _co)
         _flow_fld, _flow_log = _flow.place(_th, _co, _fsz, mask01, _vocab_stream, _font_path(), W, H,
                                            zone=_flow_w)
         del _th, _co, _fsz
