@@ -968,7 +968,12 @@ def _lf_ink_branch(ink, al, an, g, W, ground, H, _eye_deglare, mask01, soft01, l
             _pol_h = float(_settings.raw("TYPO_POLARITY_HILITE") or 0.0)
             if _pol_h > 0.0:
                 _hi_t = np.clip((_tone - 0.5) * 2.0, 0.0, 1.0)
-                _bg_local = _bg_local + (np.float32(246.0) - _bg_local) * _hi_t * _pol_h
+                _hilite_target_s = _settings.raw("TYPO_POLARITY_HILITE_TARGET").strip()
+                if _hilite_target_s:
+                    _hilite_target = np.array([float(x) for x in _hilite_target_s.split(",")], np.float32)
+                else:
+                    _hilite_target = np.float32(246.0)
+                _bg_local = _bg_local + (_hilite_target - _bg_local) * _hi_t * _pol_h
             out = _bg_local * (1 - _cov[..., None]) + np.clip(_ink, 0, 255) * _cov[..., None]
             if sharp_st is not None:
                 sharp_st.update(mode="polarity", ink=np.clip(_ink, 0, 255).astype(np.float32),

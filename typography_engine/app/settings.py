@@ -299,6 +299,11 @@ _k("TYPO_POLARITY_INK_FLOOR", "float", "40",
    "Shadow model: the letters' own black point, so eyes in shadow do not render as holes.")
 _k("TYPO_POLARITY_PEDESTAL", "float", "8",
    "Shadow model: pedestal on the hue division so a pixel with no light comes out neutral, not blue. 0 = old math.")
+_k("TYPO_POLARITY_HILITE_TARGET", "text", "",
+   "Prototype: override the TYPO_POLARITY_HILITE lift target, normally a fixed near-white "
+   "(246,246,246), with a specific BGR colour as 'B,G,R' -- lets a caller calibrate the "
+   "highlight to a subject's own real skin tone (sampled from the source photo) instead of "
+   "a generic near-white. Not yet wired to automatic sampling. Empty = the fixed near-white.")
 _k("TYPO_POLARITY_HILITE", "float", "0",
    "Shadow model's missing other half: the gap colour between glyphs (TYPO_POLARITY_FLOOR/bg_local) never "
    "lightens past the ground's own dark base, however bright the photo is there -- on a flat, evenly-lit "
