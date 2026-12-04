@@ -19,14 +19,22 @@
 #   ./render-testset.sh                 render every image at the current commit
 #   ./render-testset.sh 05 06           render only those
 #   BRAND=faithinwords ./render-testset.sh
+#   WORDS_FILE=/root/typortrait-testset/words-short.txt ./render-testset.sh
+#                                        a different text block (e.g. a short few-word
+#                                        phrase instead of the default long paragraph --
+#                                        ink coverage, and with it at least one known bug's
+#                                        severity, scales with text length, so a baseline
+#                                        that only ever renders one length can't catch
+#                                        that class of regression). Filed under its own
+#                                        SIG suffix, never mixed with the default baseline.
 #
 #   Talks to the container directly on its host port, so no basic-auth credentials are
 #   needed and nothing depends on nginx.
 #
 # WHERE
 #   sources   /root/typortrait-testset/src/*.jpg
-#   words     /root/typortrait-testset/words.txt
-#   results   /root/typortrait-testset/out/<commit>/
+#   words     /root/typortrait-testset/words.txt (default) or WORDS_FILE
+#   results   /root/typortrait-testset/out/<commit>[-SIG]/
 set -uo pipefail
 
 SET="${SET:-/root/typortrait-testset}"
@@ -52,8 +60,16 @@ MIN_FONT="${MIN_FONT:-$DEF_MIN_FONT}"
 PET="${PET:-}"                 # PET=1 to exercise the landmark-free engine instead
 
 [ -d "$SET/src" ] || { echo "no sources at $SET/src"; exit 1; }
-[ -s "$SET/words.txt" ] || { echo "no words at $SET/words.txt"; exit 1; }
-WORDS="$(tr -d '\r\n' < "$SET/words.txt")"
+# WORDS_FILE=<path> swaps the shared text block -- e.g. a short few-word phrase instead
+# of the default long paragraph. Severity of at least one known bug (the polarity model's
+# missing highlight lift, fixed 2026-12-04) scales with ink COVERAGE, which scales with
+# how much text there is: a long paragraph masks it almost entirely, a short phrase does
+# not, on the SAME photo. A baseline that only ever renders one text length cannot catch
+# that whole class of regression, whichever photos are in it. Filed separately from the
+# default baseline (see SIG below) so a short-text run never overwrites or mixes with it.
+WORDS_FILE="${WORDS_FILE:-$SET/words.txt}"
+[ -s "$WORDS_FILE" ] || { echo "no words at $WORDS_FILE"; exit 1; }
+WORDS="$(tr -d '\r\n' < "$WORDS_FILE")"
 
 COMMIT="$(git -C "$TREE" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 DIRTY="$(git -C "$TREE" status --porcelain --untracked-files=no 2>/dev/null | wc -l)"   # tracked edits only, as render-petset.sh: a tree's .env and showcase images are not code
@@ -67,6 +83,7 @@ SIG=""
 [ "$STYLE"    = "$DEF_STYLE" ]    || SIG="$SIG-$STYLE"
 [ "$BRAND"    = "$DEF_BRAND" ]    || SIG="$SIG-$BRAND"
 [ -z "$PET" ]                     || SIG="$SIG-pet"
+[ "$WORDS_FILE" = "$SET/words.txt" ] || SIG="$SIG-$(basename "$WORDS_FILE" .txt)"
 # The product has more axes than the baseline configuration. A floral or a tinted ink is a
 # different render, not a different version of the same one, and filing it under the plain
 # commit would overwrite the baseline with something not comparable to it.
