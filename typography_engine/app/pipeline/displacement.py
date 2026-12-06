@@ -15,8 +15,11 @@ Validated across diverse faces; see docs/displacement-style-findings.md.
 from __future__ import annotations
 
 import glob
+import hashlib
 import os
 import random
+import threading
+from collections import OrderedDict
 from functools import lru_cache
 from typing import List, Optional, Sequence, Tuple
 
@@ -78,6 +81,42 @@ _FLORAL_DIR = (_settings.raw("TYPO_FLORAL_DIR").strip()
                or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
                    os.path.abspath(__file__)))), "static", "florals"))
 _floral_cache: Dict[str, Optional[np.ndarray]] = {}
+
+# Flow-placement orientation field: cached by content, not by object identity. The first
+# version of this cache (2026-12-04) lived as an attribute on the Analysis object, on the
+# theory that the SAME photo across repeat renders (preview iterations, the paid download
+# after the preview) would see the SAME `an` instance -- it never did. main.py's own
+# analysis cache (_cached_analyze) returns a fresh `deepcopy` on every call, by design (so
+# a renderer can mutate freely), which means no caller ever sees the same Analysis instance
+# twice regardless of how many times the same photo is rendered -- an attribute cache on it
+# is invisible to every later request. Keyed and bounded the same way as that cache
+# (_analysis_cache in main.py): an LRU dict behind a lock, keyed on the photo's own content
+# hash plus the parameters that actually change the field (render resolution, word size),
+# so it survives across requests the way the thing it is caching needs it to.
+_FLOW_ORIENT_CACHE: "OrderedDict[tuple, tuple]" = OrderedDict()
+_FLOW_ORIENT_LOCK = threading.Lock()
+_FLOW_ORIENT_CACHE_MAX = 12   # mirrors _ANALYSIS_CACHE_MAX in main.py -- same bounded-memory reasoning
+
+
+def _flow_orient_key(an, W: int, H: int, mean_fsz: float) -> tuple:
+    h = hashlib.sha256(np.ascontiguousarray(an.img.bgr).tobytes()).hexdigest()
+    return (h, W, H, round(mean_fsz, 3))
+
+
+def _flow_orient_get(key: tuple):
+    with _FLOW_ORIENT_LOCK:
+        hit = _FLOW_ORIENT_CACHE.get(key)
+        if hit is not None:
+            _FLOW_ORIENT_CACHE.move_to_end(key)
+        return hit
+
+
+def _flow_orient_put(key: tuple, value: tuple) -> None:
+    with _FLOW_ORIENT_LOCK:
+        _FLOW_ORIENT_CACHE[key] = value
+        _FLOW_ORIENT_CACHE.move_to_end(key)
+        while len(_FLOW_ORIENT_CACHE) > _FLOW_ORIENT_CACHE_MAX:
+            _FLOW_ORIENT_CACHE.popitem(last=False)
 
 
 def _pad_floral_4x5(img: np.ndarray) -> np.ndarray:
@@ -2511,23 +2550,17 @@ def render_displacement_portrait(
         _fsz = _flow.size_field(df, s, _ssn, float(np.clip(
             float(word_scale or 1.0) * float(_settings.raw("TYPO_WORD_SCALE_BASE") or 1.0), 0.2, 3.0)))
         _chin = max(float(_p[:, 1].max()) for _p in all_pts)
-        # PROTOTYPE (2026-12-04, not yet measured in production): hair_zone + flow_field
-        # depend only on the photo's geometry and output resolution -- never on the word
-        # list -- so re-rendering the SAME analyzed photo (preview iterations, print-size
-        # variants, the paid download after the preview) recomputes an identical orientation
-        # field for nothing. Profiled cost: ~16s of GaussianBlur alone in a 26s flow render.
-        # Cache on the Analysis object itself so it lives exactly as long as that photo's
-        # analysis does and needs no separate invalidation.
+        # hair_zone + flow_field depend only on the photo's geometry and output resolution --
+        # never on the word list -- so re-rendering the SAME photo (preview iterations,
+        # print-size variants, the paid download after the preview) recomputes an identical
+        # orientation field for nothing. Profiled cost: ~16s of GaussianBlur alone in a 26s
+        # flow render. Cached by content (see _flow_orient_key/_FLOW_ORIENT_CACHE above), not
+        # by Analysis-object identity -- main.py's own analysis cache hands every caller a
+        # fresh deepcopy, so no two requests for the "same" photo ever share one Analysis
+        # instance; an identity-keyed cache would never hit in production.
         _mfsz = float(_fsz[mask01 > 0.5].mean()) if (mask01 > 0.5).any() else float(_fsz.mean())
-        _flow_key = (W, H, round(_mfsz, 3))
-        _flow_cache = getattr(an, "_flow_orient_cache", None)
-        if _flow_cache is None:
-            _flow_cache = {}
-            try:
-                an._flow_orient_cache = _flow_cache
-            except Exception:  # noqa: BLE001 -- Analysis may not allow new attrs; cache is an optimization, not a requirement
-                _flow_cache = None
-        _cached = _flow_cache.get(_flow_key) if _flow_cache is not None else None
+        _flow_key = _flow_orient_key(an, W, H, _mfsz)
+        _cached = _flow_orient_get(_flow_key)
         if _cached is not None:
             _flow_w, _th, _co = _cached
         else:
@@ -2538,8 +2571,7 @@ def render_displacement_portrait(
             _th, _co = _flow.flow_field(gray, mask01, face_norm, _chin, irises, fw, W, H, _amp,
                                         _mfsz, hair=_flow_w)
             del _amp
-            if _flow_cache is not None:
-                _flow_cache[_flow_key] = (_flow_w, _th, _co)
+            _flow_orient_put(_flow_key, (_flow_w, _th, _co))
         _flow_fld, _flow_log = _flow.place(_th, _co, _fsz, mask01, _vocab_stream, _font_path(), W, H,
                                            zone=_flow_w)
         del _th, _co, _fsz
