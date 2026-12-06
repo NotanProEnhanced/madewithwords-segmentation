@@ -2561,11 +2561,6 @@ def render_displacement_portrait(
         _mfsz = float(_fsz[mask01 > 0.5].mean()) if (mask01 > 0.5).any() else float(_fsz.mean())
         _flow_key = _flow_orient_key(an, W, H, _mfsz)
         _cached = _flow_orient_get(_flow_key)
-        if os.environ.get("_DIAG_FLOW_CACHE"):
-            import time as _time
-            print(f"[flow-cache] {'HIT' if _cached is not None else 'MISS'}  "
-                  f"key_hash={_flow_key[0][:12]} W={_flow_key[1]} H={_flow_key[2]} mfsz={_flow_key[3]}  "
-                  f"entries={len(_FLOW_ORIENT_CACHE)}  t={_time.time():.3f}", flush=True)
         if _cached is not None:
             _flow_w, _th, _co = _cached
         else:
