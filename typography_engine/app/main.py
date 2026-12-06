@@ -946,11 +946,22 @@ def _allowed_size_mf(face_frac):
 
 
 def _recommended_size_mf(face_frac):
-    """The DEFAULT word size to pre-select for this framing. We default every
-    framing to Large (57): it's the most legible, lands the likeness cleanly, and
-    avoids the wall-of-tiny-words look of smaller tiers. Users can still step down
-    to Medium for more detail. Large is always an offered size."""
+    """The DEFAULT word size to pre-select for this framing. Large (57) is the
+    right default for every framing actually seen in the curated example set
+    (face_frac 0.32-0.70): legible, lands the likeness cleanly, avoids the
+    wall-of-tiny-words look of smaller tiers.
+
+    Below face_frac 0.25 the subject occupies little enough of the frame that
+    Large's type reads as dense, near-illegible texture rather than words --
+    confirmed 2026-12-06 on a synthetic far-framing test (face_frac 0.14):
+    Large was unreadable, Giant read as real words, judged by eye. Giant is
+    recommended there instead. The threshold is a starting point, not tuned
+    against a real far-framed photo (none exists in the catalog yet) -- revisit
+    once one does. Users can always step to a different size manually; both
+    tiers are always offered regardless of this default."""
     allowed = _allowed_size_mf(face_frac)
+    if face_frac is not None and face_frac < 0.25 and 120.0 in allowed:
+        return 120.0
     return 57.0 if 57.0 in allowed else allowed[0]   # Large (always offered)
 
 
