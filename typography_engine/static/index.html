@@ -658,6 +658,7 @@
     <label class="field">
       <span class="lbl" id="wordsLbl">The words that make them <em>them</em></span>
       <span class="hint" id="wordsHint">Their name, what you love, a date, an inside joke. Separate with commas.</span>
+      <span class="hint" id="closeFramingHint" style="display:none;color:var(--navy);font-weight:600"></span>
       <textarea id="words" rows="3" placeholder="GRACE, KIND, BRILLIANT, MOM, ALWAYS"></textarea>
     </label>
     <!-- Memorial generate helper: distills the box ABOVE into words, in place.
@@ -2021,8 +2022,29 @@ function measureSubject(f){
         // one person" warning, reassure warmly on a group photo. Guarded by !_lowResUpload so
         // it never overwrites the more-important low-res note (both share #photoNote).
         if((d.faces||0)>=2 && !window._lowResUpload) setPhotoNote("More than one person — everyone will be featured.");
+        updateCloseFramingHint(d.face_frac);
       } })
     .catch(()=>applySizes([120,57,27]));     // network failure: be conservative (skip unreadable Small)
+}
+// A close-up (the subject's face fills most of the frame) needs a longer word list to
+// read well -- a handful of words repeats heavily across a large face area and reads as
+// a stamped block rather than woven texture; the same short list is fine on a normal or
+// group framing, where hair/shoulders/clothing absorb the repetition (verified 2026-12-06,
+// see the partner-strategy doc's rendering-quality section). LovedInWords/FaithInWords
+// share a serif face (Libre Baskerville) that shows this more than Typortrait/PawsInWords'
+// condensed sans -- and LovedInWords customers are the most likely of anyone to type a
+// short, sparse list ("Beloved", "Mom", "Always"), so the nudge is weighted hardest there.
+const CLOSE_FRAMING_THRESHOLD = 0.55;
+function updateCloseFramingHint(faceFrac){
+  const el=document.getElementById("closeFramingHint"); if(!el) return;
+  const close = typeof faceFrac==="number" && faceFrac>CLOSE_FRAMING_THRESHOLD;
+  if(!close){ el.style.display="none"; el.textContent=""; return; }
+  el.textContent = _isMemorialBrand
+    ? "This is a close-up photo — a short phrase or a sentence or two (not just a few single words) will read far more beautifully than a short list."
+    : (typeof BRAND_ID!=="undefined" && BRAND_ID==="faithinwords")
+    ? "This is a close-up photo — a short phrase or verse will read far more beautifully than just a few single words."
+    : "This is a close-up photo — a few more words (a short phrase) will look noticeably better than a short list.";
+  el.style.display="";
 }
 
 /* ---------- swatch filmstrip (live thumbnails per ink, or per ground for
