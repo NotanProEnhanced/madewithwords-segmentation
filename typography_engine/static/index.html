@@ -527,6 +527,11 @@
   .drop.locked{opacity:.5;cursor:not-allowed}
   .drop.locked .big,.drop.locked .ico{color:var(--muted)}
   .consent.flash{box-shadow:0 0 0 2px #c9a24a;border-radius:8px}
+  /* Draws the eye to the Gather invite card the first time it appears for a render --
+     same gentle gold used for .consent.flash, not the red error ring. Fades to nothing
+     so the card reads as highlighted, never alarmed. */
+  .gather-invite-pulse{animation:gatherPulse 1.3s ease-out 2}
+  @keyframes gatherPulse{0%{box-shadow:0 0 0 2px #c9a24a,0 0 0 0 rgba(201,162,74,.35)}100%{box-shadow:0 0 0 2px rgba(201,162,74,0),0 0 0 14px rgba(201,162,74,0)}}
   /* Biometric consent: compact summary + collapsible full notice. */
   .bio-consent{display:block}
   .bio-sum{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
@@ -2949,15 +2954,17 @@ async function render(ink,{animate=false,background=false,thumb=false,hires=fals
     // tells the server to raise the preview cap to LOUPE_PNG_WIDTH (2000). Same composition
     // as the brand's main preview (matching render_w) so it's the same portrait, just
     // sharper. Never the paid asset. Applies to every brand now.
-    fd.append("png_width","2000"); fd.append("loupe","1");
-    if(_isMemorialBrand) fd.append("render_w","1500");   // match the memorial light preview; generic uses the server default (its main preview does too)
-  } else if(_isMemorialBrand){
-    // Memorial: a LIGHT preview (smaller + less dense) renders in a few seconds
-    // instead of ~16s; the paid download recomposes at full render_w server-side,
-    // so the file you buy stays full-detail.
-    fd.append("png_width","900"); fd.append("render_w","1500");
+    fd.append("png_width","2000"); fd.append("loupe","1"); fd.append("render_w","1500");   // match the main preview's render_w (below)
   } else {
-    fd.append("png_width","1500");
+    // A LIGHT preview (smaller + less dense) renders in a few seconds instead of the
+    // full ~16-30s; the paid download always recomposes server-side at render_w=2600
+    // (app/main.py's fulfillment path, independent of whatever the preview used), so
+    // the file a customer buys stays full-detail regardless. Originally memorial-only;
+    // generalized to every brand 2026-12-06 -- the generic studio's first preview (the
+    // highest-stakes moment for a new visitor) was the single biggest confirmed
+    // abandonment risk found this session, and this fix was already proven in production
+    // on the memorial brand.
+    fd.append("png_width","900"); fd.append("render_w","1500");
   }
   try{
     const r=await fetchWithTimeout("/render",{method:"POST",body:fd}, RENDER_TIMEOUT_MS); const data=await r.json();
@@ -3616,7 +3623,35 @@ function fetchWithTimeout(url, opts, ms){
   const card=document.getElementById("gatherCard"), modal=document.getElementById("gatherModal");
   if(!card||!modal) return;
   const $g=id=>document.getElementById(id);
-  fetch("/api/gather/enabled").then(r=>{ if(r.ok) card.style.display="block"; }).catch(()=>{});
+  // Brand-aware invite copy: the card's original wording ("the whole family's", "everyone
+  // who loved them") was written for the memorial brand and reads as grief-specific verbatim
+  // on the other three skins. Kept as the default (memorial is the brand it was tuned for);
+  // pet and general-audience brands get their own line so the prompt feels native rather
+  // than borrowed. The CTA itself, the modal, and the share mechanics are unchanged.
+  (function brandGatherCopy(){
+    const h=card.querySelector(".result-card-h"), p=card.querySelector(".t-sub");
+    if(!h||!p) return;
+    if(typeof _petEngine!=="undefined" && _petEngine){
+      h.textContent="Make it everyone's";
+      p.textContent="Ask family and friends who know them to each add a word — their portrait, woven from all of your words together.";
+    }else if(typeof _isMemorialBrand!=="undefined" && !_isMemorialBrand){
+      h.textContent="Make it everyone's";
+      p.textContent="Invite the people who know them best to each add a word — their portrait, woven from all of your words together.";
+    }   // memorial: unchanged, original copy already in the markup
+  })();
+  // Surfaced as an active prompt, not just a card to notice: once a free preview exists,
+  // invite the customer to gather words right where they're already looking -- the same
+  // moment the exit-intent capture arms (see below), the highest-attention point before
+  // they decide. A one-time highlight pulse (CSS, not a layout change) draws the eye the
+  // first time the card appears for a given render; it does not reopen on every re-render.
+  let _gatherPulsed=false;
+  function pulseGatherCard(){
+    if(_gatherPulsed || card.style.display==="none") return;
+    _gatherPulsed=true;
+    card.classList.add("gather-invite-pulse");
+    setTimeout(()=>card.classList.remove("gather-invite-pulse"), 2600);
+  }
+  fetch("/api/gather/enabled").then(r=>{ if(r.ok){ card.style.display="block"; setTimeout(pulseGatherCard, 700); } }).catch(()=>{});
   $g("gatherStart").addEventListener("click", ()=>{
     $g("gatherStep1").style.display="block"; $g("gatherStep2").style.display="none";
     $g("gatherErr").textContent="";
