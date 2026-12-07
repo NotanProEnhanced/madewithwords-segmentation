@@ -2947,15 +2947,26 @@ def _affiliate_pdf_bytes(b: dict) -> bytes:
     # A sample, not a mockup: the full portrait beside a loupe crop at the same density a
     # buyer sees on their own "view up close" zoom -- proof the words are actually legible,
     # not a texture filter, which is the thing a skimmed one-pager can't otherwise prove.
+    # One subject per brand, not one generic photo for every pitch: a funeral home, a
+    # church and a vet clinic are each shown someone the sample could plausibly be theirs.
+    # FAITH has no image yet (needs a real public-domain source, not fabricated here) --
+    # falls through to no sample rather than showing a mismatched one.
     _static_dir = STATIC_DIR / "partners"
-    _pet_brand = "pawsinwords" in domain
-    _portrait_path = _static_dir / ("sample-portrait-pet.jpg" if _pet_brand else "sample-portrait.jpg")
-    _loupe_path = _static_dir / ("sample-loupe-pet.jpg" if _pet_brand else "sample-loupe.jpg")
+    _SAMPLES = {
+        "pet": ("sample-portrait-pet.jpg", "sample-loupe-pet.jpg", 632 / 1080),
+        "memorial": ("sample-portrait-memorial.jpg", "sample-loupe-memorial.jpg", 680 / 1080),
+        "faith": ("sample-portrait-faith.jpg", "sample-loupe-faith.jpg", 680 / 1080),
+        "generic": ("sample-portrait-typortrait.jpg", "sample-loupe-typortrait.jpg", 648 / 1080),
+    }
+    _bucket = "pet" if "pawsinwords" in domain else (b.get("kind") if b.get("kind") in ("memorial", "faith") else "generic")
+    _pf, _lf, _loupe_ar = _SAMPLES[_bucket]
+    _portrait_path = _static_dir / _pf
+    _loupe_path = _static_dir / _lf
     if _portrait_path.exists() and _loupe_path.exists():
         _pw = 1.55 * inch
         _portrait_img = Image(str(_portrait_path), width=_pw, height=_pw * 1.25)
         _lw = 3.55 * inch
-        _loupe_img = Image(str(_loupe_path), width=_lw, height=_lw * (632 / 1080 if _pet_brand else 680 / 1080))
+        _loupe_img = Image(str(_loupe_path), width=_lw, height=_lw * _loupe_ar)
         _cap1 = Paragraph("A finished portrait", CAPTION)
         _cap2 = Paragraph("Zoomed in &mdash; the words are real, not a filter", CAPTION)
         _sample_tbl = Table(
