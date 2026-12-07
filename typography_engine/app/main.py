@@ -2927,7 +2927,7 @@ def _affiliate_pdf_bytes(b: dict) -> bytes:
     H1 = ParagraphStyle("H1", parent=ss["Title"], fontSize=22, leading=26, textColor=NAVY,
                         alignment=TA_LEFT, fontName="Helvetica-Bold", spaceAfter=2)
     H2 = ParagraphStyle("H2", parent=ss["Normal"], fontSize=12.5, leading=15, textColor=NAVY,
-                        fontName="Helvetica-Bold", spaceBefore=13, spaceAfter=3)
+                        fontName="Helvetica-Bold", spaceBefore=9, spaceAfter=3)
     BODY = ParagraphStyle("BODY", parent=ss["Normal"], fontSize=10.5, leading=15,
                           textColor=colors.HexColor("#2b2b33"))
     LEAD = ParagraphStyle("LEAD", parent=ss["Normal"], fontSize=12, leading=16,
@@ -2959,13 +2959,32 @@ def _affiliate_pdf_bytes(b: dict) -> bytes:
         "generic": ("sample-portrait-typortrait.jpg", "sample-loupe-typortrait.jpg", 648 / 1080),
     }
     _bucket = "pet" if "pawsinwords" in domain else (b.get("kind") if b.get("kind") in ("memorial", "faith") else "generic")
+    # Named, not generic: a funeral director or a vet clinic skimming this should see
+    # themselves in it, not "bloggers and Pinterest creators" with their category tacked
+    # on as an afterthought. Deliberately leaves hospices and grief counselors OUT of the
+    # memorial audience here -- this is a commission document, and that audience either
+    # has no referral precedent (hospices) or is professionally barred from one (counselors,
+    # ACA/NAADAC codes); pitching them commission belongs in a different, non-commission
+    # resource sheet, not this one.
+    _AUDIENCE = {
+        "memorial": "Funeral homes and memorial-service providers looking to offer families a gentle keepsake, "
+                    "memorial platforms and obituary sites, grief and memorial content creators, and parish or "
+                    "memorial newsletters.",
+        "faith": "Faith and devotional content creators, churches and ministry communities building their own "
+                 "outreach, Christian gift shops and retailers, and parish or school newsletters.",
+        "pet": "Pet influencers and content creators, veterinary clinics and groomers offering clients a keepsake, "
+               "and shelters or rescues &mdash; ask us about a cause-marketing option where a share of each sale "
+               "supports your cause instead of a commission to you.",
+        "generic": "Lifestyle and gift-guide bloggers, Pinterest and Instagram creators, wedding and event "
+                   "planners, and corporate-gifting platforms looking for a distinctive, personal gift.",
+    }
     _pf, _lf, _loupe_ar = _SAMPLES[_bucket]
     _portrait_path = _static_dir / _pf
     _loupe_path = _static_dir / _lf
     if _portrait_path.exists() and _loupe_path.exists():
-        _pw = 1.55 * inch
+        _pw = 1.3 * inch
         _portrait_img = Image(str(_portrait_path), width=_pw, height=_pw * 1.25)
-        _lw = 3.55 * inch
+        _lw = 3.0 * inch
         _loupe_img = Image(str(_loupe_path), width=_lw, height=_lw * _loupe_ar)
         _cap1 = Paragraph("A finished portrait", CAPTION)
         _cap2 = Paragraph("Zoomed in &mdash; the words are real, not a filter", CAPTION)
@@ -2993,17 +3012,20 @@ def _affiliate_pdf_bytes(b: dict) -> bytes:
     story.append(Paragraph("What you&rsquo;ll earn", H2))
     story.append(Paragraph(
         "<b>Up to 30% commission</b> on every order you refer &mdash; digital downloads, fine-art prints, framed "
-        "keepsakes and multi-portrait collection sets. Tracking is per-referral, so your sales are always "
-        "credited to you.", BODY))
-    story.append(Paragraph("Who it&rsquo;s for", H2))
+        "keepsakes and multi-portrait collection sets, tracked per-referral with no cap. At 30%, ten digital "
+        "orders in a month is about <b>$87</b>; ten framed keepsakes (from $69) is about <b>$207</b>.", BODY))
+    story.append(Paragraph("Other ways to partner", H2))
     story.append(Paragraph(
-        "Bloggers and writers, Pinterest &amp; Instagram creators, faith and memorial communities, parish and "
-        "school newsletters, gift guides &mdash; anyone whose audience would treasure a word portrait.", BODY))
+        f"Prefer wholesale or a white-label option? {name} can be offered at wholesale pricing &mdash; no "
+        "inventory to hold, ships print-on-demand &mdash; or through prepaid gift codes for your members, "
+        "clients or families. Ask us about either below.", BODY))
+    story.append(Paragraph("Who it&rsquo;s for", H2))
+    story.append(Paragraph(_AUDIENCE[_bucket], BODY))
     story.append(Paragraph("Get started", H2))
     story.append(Paragraph(
         f"Tell us a little about your audience and we&rsquo;ll set up your link. Email <b>{partners_email}</b> "
         "&mdash; a real person will reply, usually within one business day.", BODY))
-    story.append(Spacer(1, 18))
+    story.append(Spacer(1, 8))
     story.append(HRFlowable(width="100%", thickness=0.75, color=LINE, spaceAfter=6))
     story.append(Paragraph(
         f"{name} &nbsp;&middot;&nbsp; {domain} &nbsp;&middot;&nbsp; a brand operated by Typortrait", SMALL))
