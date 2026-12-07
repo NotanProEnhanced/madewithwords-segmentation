@@ -3046,6 +3046,126 @@ def partners_affiliate_pdf(request: Request) -> Response:
                     headers={"Content-Disposition": f'inline; filename="{slug}-affiliate-program.pdf"'})
 
 
+def _resource_sheet_pdf_bytes(b: dict) -> bytes:
+    """A one-page, NON-commission resource sheet -- for hospices and grief-support
+    settings, where the affiliate PDF's commission framing is the wrong document
+    entirely: hospices have no referral precedent and real sensitivity around money
+    changing hands, and grief counselors are professionally barred from accepting a
+    referral fee at all (ACA/NAADAC codes). This sheet asks for nothing and offers
+    no commission -- it exists so there is something honest to hand over, or attach
+    to an email like the NHPCO outreach draft, instead of the wrong PDF."""
+    from io import BytesIO
+    from reportlab.lib.pagesizes import letter
+    from reportlab.lib.units import inch
+    from reportlab.lib import colors
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.lib.enums import TA_LEFT, TA_CENTER
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, HRFlowable, Image, Table, TableStyle
+
+    name, domain = b["name"], b["domain"]
+    partners_email = f"partners@{domain}"
+    NAVY = colors.HexColor("#1a2340")
+    GOLD = colors.HexColor("#a9812f")
+    LINE = colors.HexColor("#e6ddcf")
+    buf = BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=letter, topMargin=0.72 * inch, bottomMargin=0.6 * inch,
+                            leftMargin=0.85 * inch, rightMargin=0.85 * inch,
+                            title=f"{name} — A Resource for the Families You Serve")
+    ss = getSampleStyleSheet()
+    EY = ParagraphStyle("EY", parent=ss["Normal"], fontSize=9.5, textColor=GOLD,
+                        fontName="Helvetica-Bold", leading=12, spaceAfter=3)
+    H1 = ParagraphStyle("H1", parent=ss["Title"], fontSize=20, leading=24, textColor=NAVY,
+                        alignment=TA_LEFT, fontName="Helvetica-Bold", spaceAfter=2)
+    H2 = ParagraphStyle("H2", parent=ss["Normal"], fontSize=12.5, leading=15, textColor=NAVY,
+                        fontName="Helvetica-Bold", spaceBefore=11, spaceAfter=3)
+    BODY = ParagraphStyle("BODY", parent=ss["Normal"], fontSize=10.5, leading=15.5,
+                          textColor=colors.HexColor("#2b2b33"))
+    LEAD = ParagraphStyle("LEAD", parent=ss["Normal"], fontSize=12, leading=16,
+                          textColor=colors.HexColor("#3a3640"), spaceAfter=4)
+    SMALL = ParagraphStyle("SMALL", parent=ss["Normal"], fontSize=8.5, leading=11,
+                           textColor=colors.HexColor("#6f6a5f"))
+    CAPTION = ParagraphStyle("CAPTION", parent=ss["Normal"], fontSize=8, leading=10,
+                             textColor=colors.HexColor("#6f6a5f"), alignment=TA_CENTER)
+    S = story = []
+    story.append(Paragraph("A RESOURCE, NOT A PITCH", EY))
+    story.append(Paragraph(f"{name} &mdash; For the Families You Serve", H1))
+    story.append(HRFlowable(width="100%", thickness=1, color=LINE, spaceBefore=6, spaceAfter=10))
+    story.append(Paragraph(
+        f"{name} turns a favorite photograph into a portrait made entirely of words &mdash; a name, a few "
+        "qualities, a memory &mdash; as a keepsake a family can hold onto. This sheet is simply so you know "
+        "what it is, in case it&rsquo;s ever useful to mention. There&rsquo;s no referral fee, no commission, "
+        "and nothing asked of you &mdash; just a resource, like any other you might keep on hand.", LEAD))
+
+    _static_dir = STATIC_DIR / "partners"
+    _portrait_path = _static_dir / "sample-portrait-memorial.jpg"
+    _loupe_path = _static_dir / "sample-loupe-memorial.jpg"
+    if _portrait_path.exists() and _loupe_path.exists():
+        _pw = 1.3 * inch
+        _portrait_img = Image(str(_portrait_path), width=_pw, height=_pw * 1.25)
+        _lw = 3.0 * inch
+        _loupe_img = Image(str(_loupe_path), width=_lw, height=_lw * (680 / 1080))
+        _cap1 = Paragraph("A finished portrait", CAPTION)
+        _cap2 = Paragraph("Zoomed in &mdash; woven from real words", CAPTION)
+        _sample_tbl = Table(
+            [[_portrait_img, _loupe_img], [_cap1, _cap2]],
+            colWidths=[_pw + 0.2 * inch, _lw + 0.2 * inch],
+        )
+        _sample_tbl.setStyle(TableStyle([
+            ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+            ("VALIGN", (0, 0), (-1, 0), "MIDDLE"),
+            ("TOPPADDING", (0, 1), (-1, 1), 3),
+            ("BOTTOMPADDING", (0, 0), (-1, 0), 0),
+        ]))
+        story.append(Spacer(1, 4))
+        story.append(_sample_tbl)
+        story.append(Spacer(1, 4))
+
+    story.append(Paragraph("What a family experiences", H2))
+    for t in [
+        "<b>Nothing is asked up front.</b> A family uploads a photo and sees a free, full preview before any "
+        "payment is mentioned &mdash; private, no account required.",
+        "<b>No pressure, no urgency messaging.</b> They can take their time, come back later, or decide not "
+        "to order at all. There is no countdown, no sales script.",
+        "<b>Only pay if they choose to.</b> Digital keepsakes start at $29; printed and framed pieces start "
+        "around $15&ndash;$69, shipped directly to them.",
+    ]:
+        story.append(Paragraph(t, BODY))
+        story.append(Spacer(1, 3))
+
+    story.append(Paragraph("No referral fee, by design", H2))
+    story.append(Paragraph(
+        "This isn&rsquo;t a commission program, and we&rsquo;re not asking you to make it one. We know referral "
+        "fees are inappropriate in settings like this &mdash; for some, like licensed grief counselors, they're "
+        "professionally prohibited outright. If this is ever useful to mention to a family, that&rsquo;s the "
+        "whole ask. Nothing more.", BODY))
+
+    story.append(Paragraph("If you&rsquo;d ever like more", H2))
+    story.append(Paragraph(
+        f"Some organizations ask us about prepaid gift codes for families, or a simple wholesale option for "
+        f"a gift shop &mdash; entirely optional, and only if it&rsquo;s useful to you. Reach us anytime at "
+        f"<b>{partners_email}</b>, no obligation either way.", BODY))
+
+    story.append(Spacer(1, 10))
+    story.append(HRFlowable(width="100%", thickness=0.75, color=LINE, spaceAfter=6))
+    story.append(Paragraph(
+        f"{name} &nbsp;&middot;&nbsp; {domain} &nbsp;&middot;&nbsp; a brand operated by Typortrait", SMALL))
+    doc.build(S)
+    return buf.getvalue()
+
+
+@app.get("/partners/family-resource.pdf")
+def partners_resource_pdf(request: Request) -> Response:
+    """Brand-aware, non-commission resource sheet for hospice/grief-support settings."""
+    b = _trust_brand(request.headers.get("host", ""))
+    try:
+        pdf = _resource_sheet_pdf_bytes(b)
+    except Exception:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail="pdf_error")
+    slug = (b["domain"].split(".")[0] or "partner")
+    return Response(content=pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="{slug}-family-resource.pdf"'})
+
+
 # NOTE: /terms, /refunds and /privacy are served by the existing, legally-detailed
 # policy pages further below (GDPR/CCPA/PIPEDA + biometric + sub-processors). We keep
 # those and only make them brand-aware — we do NOT shadow them here.
