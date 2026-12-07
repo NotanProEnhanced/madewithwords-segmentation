@@ -2909,8 +2909,8 @@ def _affiliate_pdf_bytes(b: dict) -> bytes:
     from reportlab.lib.units import inch
     from reportlab.lib import colors
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-    from reportlab.lib.enums import TA_LEFT
-    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, HRFlowable
+    from reportlab.lib.enums import TA_LEFT, TA_CENTER
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, HRFlowable, Image, Table, TableStyle
 
     name, domain = b["name"], b["domain"]
     partners_email = f"partners@{domain}"
@@ -2934,6 +2934,8 @@ def _affiliate_pdf_bytes(b: dict) -> bytes:
                           textColor=colors.HexColor("#3a3640"), spaceAfter=4)
     SMALL = ParagraphStyle("SMALL", parent=ss["Normal"], fontSize=8.5, leading=11,
                            textColor=colors.HexColor("#6f6a5f"))
+    CAPTION = ParagraphStyle("CAPTION", parent=ss["Normal"], fontSize=8, leading=10,
+                             textColor=colors.HexColor("#6f6a5f"), alignment=TA_CENTER)
     S = story = []
     story.append(Paragraph("PARTNER PROGRAM", EY))
     story.append(Paragraph(f"{name} &mdash; Affiliate &amp; Referral Program", H1))
@@ -2942,6 +2944,33 @@ def _affiliate_pdf_bytes(b: dict) -> bytes:
         f"{name} turns photographs into portraits made entirely of words &mdash; heartfelt, giftable and easy to "
         "share, which makes them a natural fit for creators and communities. Share your link, and earn on every "
         "order you send our way.", LEAD))
+    # A sample, not a mockup: the full portrait beside a loupe crop at the same density a
+    # buyer sees on their own "view up close" zoom -- proof the words are actually legible,
+    # not a texture filter, which is the thing a skimmed one-pager can't otherwise prove.
+    _static_dir = STATIC_DIR / "partners"
+    _pet_brand = "pawsinwords" in domain
+    _portrait_path = _static_dir / ("sample-portrait-pet.jpg" if _pet_brand else "sample-portrait.jpg")
+    _loupe_path = _static_dir / ("sample-loupe-pet.jpg" if _pet_brand else "sample-loupe.jpg")
+    if _portrait_path.exists() and _loupe_path.exists():
+        _pw = 1.55 * inch
+        _portrait_img = Image(str(_portrait_path), width=_pw, height=_pw * 1.25)
+        _lw = 3.55 * inch
+        _loupe_img = Image(str(_loupe_path), width=_lw, height=_lw * (632 / 1080 if _pet_brand else 680 / 1080))
+        _cap1 = Paragraph("A finished portrait", CAPTION)
+        _cap2 = Paragraph("Zoomed in &mdash; the words are real, not a filter", CAPTION)
+        _sample_tbl = Table(
+            [[_portrait_img, _loupe_img], [_cap1, _cap2]],
+            colWidths=[_pw + 0.2 * inch, _lw + 0.2 * inch],
+        )
+        _sample_tbl.setStyle(TableStyle([
+            ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+            ("VALIGN", (0, 0), (-1, 0), "MIDDLE"),
+            ("TOPPADDING", (0, 1), (-1, 1), 3),
+            ("BOTTOMPADDING", (0, 0), (-1, 0), 0),
+        ]))
+        story.append(Spacer(1, 6))
+        story.append(_sample_tbl)
+        story.append(Spacer(1, 4))
     story.append(Paragraph("How it works", H2))
     for t in [
         "<b>1. Get your link.</b> We give you a personal referral link (it carries a unique <font face='Courier'>?ref</font> tag).",
